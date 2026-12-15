@@ -1,8 +1,14 @@
 import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
 
-// https://vitejs.dev/config/
 export default defineConfig({
-  base: "/MathApp/",
   plugins: [react()],
+  test: {
+    environment: "jsdom",
+    include: ["src/**/*.test.{js,jsx}"],
+    coverage: {
+      include: ["src/**/*.{js,jsx}"],
+      thresholds: { lines: 80 },
+    },
+  },
 });

@@ -1,50 +1,28 @@
-import { useState, useEffect } from "react";
-// import io from 'socket.io-client';
-import reactLogo from "./assets/react.svg";
-import "./App.css";
+import { lazy, Suspense } from "react";
+import { Link, Route, Routes } from "react-router-dom";
+import ChoiceScreen from "./components/ChoiceScreen";
 import Home from "./components/Home";
 import Navbar from "./components/Navbar";
-import { Routes, Route } from "react-router-dom";
-import ChoiceScreen from "./components/ChoiceScreen";
-import GenerateQuiz from "./components/GenerateQuiz";
+import "./App.css";
 
-import { SocketContext, socket } from "./context/socket";
+const GenerateQuiz = lazy(() => import("./components/GenerateQuiz"));
 
-//this will need to be moved to quizcomponent?
-//whichever component generates the quiz pages
-function App() {
-  const [isConnected, setIsConnected] = useState(socket.connected);
-  useEffect(() => {
-    socket.on("connect", () => {
-      setIsConnected(true);
-      console.log("connected to socket");
-    });
-
-    socket.on("disconnect", () => {
-      setIsConnected(false);
-      console.log("disconnected to socket");
-    });
-
-    // return () => {
-    //   socket.off('connect')
-    //   socket.off('disconnect')
-    //   socket.off('pong')
-    // }
-  }, []);
-  console.log(socket);
+export default function App() {
   return (
-    <div className="app">
+    <>
       <Navbar />
-      {/* <Home /> */}
-      <SocketContext.Provider value={socket}>
-        <Routes>
-          <Route path="/MathApp" element={<Home />} />
-          <Route path="/MathApp/choiceScreen" element={<ChoiceScreen />} />
-          <Route path="/MathApp/quiz" element={<GenerateQuiz />} />
-        </Routes>
-      </SocketContext.Provider>
-    </div>
+      <main>
+        <Suspense fallback={<p role="status">Loading quiz…</p>}>
+          <Routes>
+            <Route path="MathApp?">
+              <Route index element={<Home />} />
+              <Route path="choiceScreen" element={<ChoiceScreen />} />
+              <Route path="quiz" element={<GenerateQuiz />} />
+            </Route>
+            <Route path="*" element={<div className="panel"><h1>Page not found</h1><Link to="/">Back to home</Link></div>} />
+          </Routes>
+        </Suspense>
+      </main>
+    </>
   );
 }
-
-export default App;
