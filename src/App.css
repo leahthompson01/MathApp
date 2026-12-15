@@ -90,6 +90,7 @@ button:disabled { background: #dde4e6; color: #405359; cursor: not-allowed; }
 
 .answerChoices button[aria-pressed="true"] { background: #923a26; }
 .answerChoices button:disabled { text-align: left; }
+.answerChoices button[aria-pressed="true"]:disabled { color: #fff; }
 .quizButtons { margin-top: 1rem; }
 
 @media (max-width: 45rem) {
