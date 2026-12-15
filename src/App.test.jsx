@@ -136,21 +136,25 @@ it("publishes the host quiz once the room is assigned, submits a score and clean
 
 it("starts a calculus lobby with the backend quiz and submits the graded answer", async () => {
   const socket = mockSocket();
-  fetchMock.mockImplementation(() => respond([JSON.stringify(calculusQuestion)]));
+  fetchMock.mockImplementation(() => respond([calculusQuestion]));
   const user = open("/choiceScreen");
   await user.type(screen.getByLabelText("Your username"), "Ada");
   await user.click(screen.getByRole("button", { name: "Host Calculus" }));
   await waitFor(() => expect(socket.emit).toHaveBeenCalledWith("create_room", { username: "Ada", operation: "calculus" }));
-  expect(fetchMock).toHaveBeenCalledWith(expect.stringMatching(/\/quiz\/calculus$/), expect.anything());
+  expect(fetchMock).not.toHaveBeenCalled();
   await act(async () => socket.trigger("message", "Ada calculus-room"));
-  expect(socket.emit).toHaveBeenCalledWith("quiz_start", { msg: "calculus-room", quiz: [calculusQuestion] });
+  expect(fetchMock).toHaveBeenCalledWith(expect.stringMatching(/\/joinquiz\/calculus-room$/), expect.anything());
   expect(await screen.findByRole("heading", { name: calculusQuestion.question })).toBeTruthy();
+  expect(socket.emit).not.toHaveBeenCalledWith("quiz_start", expect.anything());
+  expect(io).toHaveBeenCalledOnce();
   await user.click(screen.getByRole("button", { name: "12" }));
   await user.click(screen.getByRole("button", { name: "Submit quiz" }));
-  expect(socket.emit).toHaveBeenCalledWith("submit_quiz", { lobbyCode: "calculus-room", username: "Ada", score: 1 });
+  expect(socket.emit).toHaveBeenCalledWith("submit_quiz", { lobbyCode: "calculus-room", username: "Ada", answers: [12] });
+  await act(async () => socket.trigger("all_submit", "Ada:1,Grace:0"));
+  expect(screen.getByRole("status").textContent).toBe("Your score: 1 / 1");
 });
 
-it("publishes local calculus questions to the lobby if the backend has no calculus endpoint", async () => {
+it("does not replace the shared calculus quiz if it cannot be fetched", async () => {
   const socket = mockSocket();
   fetchMock.mockResolvedValue({ ok: false, status: 404 });
   const user = open("/choiceScreen");
@@ -158,8 +162,8 @@ it("publishes local calculus questions to the lobby if the backend has no calcul
   await user.click(screen.getByRole("button", { name: "Host Calculus" }));
   await waitFor(() => expect(socket.emit).toHaveBeenCalledWith("create_room", { username: "Ada", operation: "calculus" }));
   await act(async () => socket.trigger("message", "Ada calculus-room"));
-  expect(socket.emit).toHaveBeenCalledWith("quiz_start", { msg: "calculus-room", quiz: expect.arrayContaining([calculusQuestion]) });
-  expect(await screen.findByRole("heading", { name: calculusQuestion.question })).toBeTruthy();
+  expect((await screen.findByRole("alert")).textContent).toContain("Multiplayer is offline");
+  expect(socket.emit).not.toHaveBeenCalledWith("quiz_start", expect.anything());
   expect(screen.getByText("calculus-room")).toBeTruthy();
 });
 
@@ -176,7 +180,7 @@ it("joins the same calculus quiz by room code and shows the multiplayer results"
   expect(await screen.findByRole("heading", { name: calculusQuestion.question })).toBeTruthy();
   await user.click(screen.getByRole("button", { name: "6" }));
   await user.click(screen.getByRole("button", { name: "Submit quiz" }));
-  expect(socket.emit).toHaveBeenCalledWith("submit_quiz", { lobbyCode: "calculus-room", username: "Grace", score: 0 });
+  expect(socket.emit).toHaveBeenCalledWith("submit_quiz", { lobbyCode: "calculus-room", username: "Grace", answers: [6], score: 0 });
   await act(async () => socket.trigger("all_submit", "Ada:1,Grace:0"));
   expect(screen.getByRole("list", { name: "" }).textContent).toBe("Ada: 1Grace: 0");
 });

@@ -11,7 +11,7 @@ npm ci
 npm run dev
 ```
 
-Solo calculus runs in the browser. Arithmetic and multiplayer use [FlaskMathAPI](https://github.com/leahthompson01/FlaskMathAPI), at `http://localhost:8000` by default. If it can't be reached, solo arithmetic generates questions locally and multiplayer is unavailable. Older backends without `/quiz/calculus` can still host calculus: the host generates the questions and shares them through the normal lobby flow. Set `VITE_API_URL` in `.env.local` or in the build environment to configure the API; use `VITE_API_URL=/` when Flask serves the frontend and API on the same origin. For separate origins, allow the frontend's origin in the backend's CORS configuration and use HTTPS for the API when the frontend is served over HTTPS.
+Solo calculus runs in the browser. Arithmetic and multiplayer use [FlaskMathAPI](https://github.com/leahthompson01/FlaskMathAPI), at `http://localhost:8000` by default. Flask generates and grades a shared calculus quiz for each multiplayer lobby. If it can't be reached, solo arithmetic generates questions locally and multiplayer is unavailable. Set `VITE_API_URL` in `.env.local` or in the build environment to configure the API; use `VITE_API_URL=/` when Flask serves the frontend and API on the same origin. For separate origins, allow the frontend's origin in the backend's CORS configuration and use HTTPS for the API when the frontend is served over HTTPS.
 
 ## Build and verify
 
