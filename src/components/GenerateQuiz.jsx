@@ -1,9 +1,19 @@
 import { useEffect, useRef, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
-import { createSocket, getQuestions, getUsers, parseResults, roomCodeFrom } from "../api";
+import { createSocket, getLobby, getQuestions, getUsers, parseResults, roomCodeFrom } from "../api";
 import { arithmeticQuestions, calculusQuestions, gradeQuiz } from "../quiz";
 
 const offlineMessage = "Multiplayer is offline. Solo practice is still available.";
+
+function inferTopic(questions) {
+  const text = questions.map(({ question }) => question).join(" ").toLowerCase();
+  if (/derivative|integral/.test(text)) return "calculus";
+  if (text.includes("÷")) return "division";
+  if (text.includes("×")) return "multiplication";
+  if (text.includes("−")) return "subtraction";
+  if (text.includes("+")) return "addition";
+  return null;
+}
 
 export default function GenerateQuiz() {
   const { key, state } = useLocation();
@@ -28,13 +38,21 @@ function Quiz({ operation, room, username, mode }) {
   const [index, setIndex] = useState(0);
   const [answers, setAnswers] = useState({});
   const [score, setScore] = useState(null);
+  const [topic, setTopic] = useState(operation ?? null);
   const socketRef = useRef(null);
 
   useEffect(() => {
     if (soloCalculus || hostsCalculus) return;
     const controller = new AbortController();
+    if (room && !operation) {
+      getLobby(room, controller.signal).then((lobby) => {
+        if (!controller.signal.aborted) setTopic(lobby.topic);
+      }).catch(() => {});
+    }
     getQuestions({ operation, room }, controller.signal).then((data) => {
-      if (!controller.signal.aborted) setQuestions(data);
+      if (controller.signal.aborted) return;
+      setQuestions(data);
+      if (!operation) setTopic((current) => current ?? inferTopic(data));
     }).catch((failure) => {
       if (controller.signal.aborted) return;
       if (room && failure.status === 404) {
@@ -130,21 +148,27 @@ function Quiz({ operation, room, username, mode }) {
   const submitted = score !== null;
   const reportedScore = results.find((result) => result.username === username)?.score ?? score;
   const ready = !multiplayer || roomCode;
+  const topicName = topic ? `${topic[0].toUpperCase()}${topic.slice(1)}` : null;
 
   return (
     <div className={multiplayer ? "layout" : undefined}>
-      <section className="panel">
-        <h1>{operation ? `${operation[0].toUpperCase()}${operation.slice(1)} quiz` : "Math quiz"}</h1>
-        {offline && <p role="status">You're practicing offline. Multiplayer is unavailable.</p>}
-        {error ? <p role="alert">{error}</p> : !question || !ready ? <p role="status">Loading quiz…</p> : (
+      <section className="panel quiz-panel">
+        <div className="quiz-topline">
+          <span className="quiz-label">{topicName ? `${topicName} mission` : "Math mission"}</span>
+          {questions && <div className="progress-track" aria-hidden="true"><div className="progress-fill" style={{ width: `${((index + 1) / questions.length) * 100}%` }} /></div>}
+        </div>
+        <h1>{topicName ? `${topicName} quiz` : "Math quiz"}</h1>
+        {offline && <p className="status-card" role="status">You're practicing offline. Multiplayer is unavailable.</p>}
+        {error ? <p className="error-card" role="alert">{error}</p> : !question || !ready ? <p role="status">Loading quiz…</p> : (
           <>
-            {submitted && <p role="status">Your score: {reportedScore} / {questions.length}</p>}
+            {submitted && <p className="status-card" role="status">Your score: {reportedScore} / {questions.length}</p>}
             <p>Question {index + 1} of {questions.length}</p>
-            <h2>{question.question}</h2>
+            <div className="question-card"><h2>{question.question}</h2></div>
             <div className="answerChoices" role="group" aria-label="Answer choices">
               {question.answerChoices.map((answer) => (
                 <button
                   key={answer}
+                  className={submitted && answer === question.rightAnswer ? "correct" : submitted && answers[index] === answer ? "incorrect" : undefined}
                   aria-pressed={answers[index] === answer}
                   disabled={submitted}
                   onClick={() => setAnswers((previous) => ({ ...previous, [index]: answer }))}
@@ -167,12 +191,12 @@ function Quiz({ operation, room, username, mode }) {
       {multiplayer && (
         <aside className="panel lobby">
           <h2>Lobby</h2>
-          {roomCode && <p>Lobby code: <strong>{roomCode}</strong></p>}
-          {!!users.length && <ul aria-label="Players">{users.map((user) => <li key={user.username}>{user.username}</li>)}</ul>}
+          {roomCode && <p>Lobby code: <strong className="lobby-code">{roomCode}</strong></p>}
+          {!!users.length && <ul className="players-list" aria-label="Players">{users.map((user) => <li key={user.username}>{user.username}</li>)}</ul>}
           {!!results.length && (
             <>
               <h3>Results</h3>
-              <ol>{results.map((result) => <li key={result.username}>{result.username}: {result.score}</li>)}</ol>
+              <ol className="results-list">{results.map((result) => <li key={result.username}>{result.username}: {result.score}</li>)}</ol>
             </>
           )}
           <button onClick={() => navigate("/")}>Leave lobby</button>
