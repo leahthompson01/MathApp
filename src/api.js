@@ -20,6 +20,14 @@ export async function getQuestions({ operation, room }, signal) {
   });
 }
 
+const topics = new Set(["addition", "subtraction", "multiplication", "division", "calculus"]);
+
+export async function getLobby(room, signal) {
+  const lobby = await get(`/lobby/${encodeURIComponent(room)}`, signal);
+  if (!topics.has(lobby?.topic)) throw new Error("No lobby topic available");
+  return lobby;
+}
+
 export function getUsers(room, signal) {
   return get(`/users/${encodeURIComponent(room)}`, signal);
 }

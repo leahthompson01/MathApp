@@ -169,20 +169,42 @@ it("does not replace the shared calculus quiz if it cannot be fetched", async ()
 
 it("joins the same calculus quiz by room code and shows the multiplayer results", async () => {
   const socket = mockSocket();
-  fetchMock.mockImplementation((url) => respond(url.includes("/users/") ? people : [calculusQuestion]));
+  fetchMock.mockImplementation((url) => {
+    if (url.includes("/users/")) return respond(people);
+    if (url.includes("/lobby/")) return respond({ roomId: "calculus-room", topic: "calculus" });
+    return respond([calculusQuestion]);
+  });
   const user = open();
   await user.type(screen.getByLabelText("Username"), "Grace");
   await user.type(screen.getByLabelText("Lobby code"), "calculus-room");
   await user.click(screen.getByRole("button", { name: "Join lobby" }));
   await waitFor(() => expect(socket.emit).toHaveBeenCalledWith("existing_room", { username: "Grace", lobbyCode: "calculus-room" }));
   expect(fetchMock).toHaveBeenCalledWith(expect.stringMatching(/\/joinquiz\/calculus-room$/), expect.anything());
+  expect(fetchMock).toHaveBeenCalledWith(expect.stringMatching(/\/lobby\/calculus-room$/), expect.anything());
   await act(async () => socket.trigger("message", "Grace has joined the room"));
   expect(await screen.findByRole("heading", { name: calculusQuestion.question })).toBeTruthy();
+  expect(screen.getByText("Calculus mission")).toBeTruthy();
+  expect(screen.getByRole("heading", { name: "Calculus quiz" })).toBeTruthy();
   await user.click(screen.getByRole("button", { name: "6" }));
   await user.click(screen.getByRole("button", { name: "Submit quiz" }));
   expect(socket.emit).toHaveBeenCalledWith("submit_quiz", { lobbyCode: "calculus-room", username: "Grace", answers: [6], score: 0 });
   await act(async () => socket.trigger("all_submit", "Ada:1,Grace:0"));
   expect(screen.getByRole("list", { name: "" }).textContent).toBe("Ada: 1Grace: 0");
+});
+
+it("infers calculus labels for a guest when the lobby topic is unavailable", async () => {
+  const socket = mockSocket();
+  fetchMock.mockImplementation((url) => {
+    if (url.includes("/lobby/")) return Promise.resolve({ ok: false, status: 404 });
+    return respond([calculusQuestion]);
+  });
+  const user = open();
+  await user.type(screen.getByLabelText("Username"), "Grace");
+  await user.type(screen.getByLabelText("Lobby code"), "calculus-room");
+  await user.click(screen.getByRole("button", { name: "Join lobby" }));
+  await act(async () => socket.trigger("message", "Grace has joined the room"));
+  expect(await screen.findByText("Calculus mission")).toBeTruthy();
+  expect(screen.getByRole("heading", { name: "Calculus quiz" })).toBeTruthy();
 });
 
 it("joins an existing room and waits for the server confirmation before opening its quiz", async () => {

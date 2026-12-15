@@ -1,9 +1,19 @@
 import { useEffect, useRef, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
-import { createSocket, getQuestions, getUsers, parseResults, roomCodeFrom } from "../api";
+import { createSocket, getLobby, getQuestions, getUsers, parseResults, roomCodeFrom } from "../api";
 import { arithmeticQuestions, calculusQuestions, gradeQuiz } from "../quiz";
 
 const offlineMessage = "Multiplayer is offline. Solo practice is still available.";
+
+function inferTopic(questions) {
+  const text = questions.map(({ question }) => question).join(" ").toLowerCase();
+  if (/derivative|integral/.test(text)) return "calculus";
+  if (text.includes("÷")) return "division";
+  if (text.includes("×")) return "multiplication";
+  if (text.includes("−")) return "subtraction";
+  if (text.includes("+")) return "addition";
+  return null;
+}
 
 export default function GenerateQuiz() {
   const { key, state } = useLocation();
@@ -28,13 +38,21 @@ function Quiz({ operation, room, username, mode }) {
   const [index, setIndex] = useState(0);
   const [answers, setAnswers] = useState({});
   const [score, setScore] = useState(null);
+  const [topic, setTopic] = useState(operation ?? null);
   const socketRef = useRef(null);
 
   useEffect(() => {
     if (soloCalculus || hostsCalculus) return;
     const controller = new AbortController();
+    if (room && !operation) {
+      getLobby(room, controller.signal).then((lobby) => {
+        if (!controller.signal.aborted) setTopic(lobby.topic);
+      }).catch(() => {});
+    }
     getQuestions({ operation, room }, controller.signal).then((data) => {
-      if (!controller.signal.aborted) setQuestions(data);
+      if (controller.signal.aborted) return;
+      setQuestions(data);
+      if (!operation) setTopic((current) => current ?? inferTopic(data));
     }).catch((failure) => {
       if (controller.signal.aborted) return;
       if (room && failure.status === 404) {
@@ -130,15 +148,16 @@ function Quiz({ operation, room, username, mode }) {
   const submitted = score !== null;
   const reportedScore = results.find((result) => result.username === username)?.score ?? score;
   const ready = !multiplayer || roomCode;
+  const topicName = topic ? `${topic[0].toUpperCase()}${topic.slice(1)}` : null;
 
   return (
     <div className={multiplayer ? "layout" : undefined}>
       <section className="panel quiz-panel">
         <div className="quiz-topline">
-          <span className="quiz-label">{operation ? `${operation[0].toUpperCase()}${operation.slice(1)} mission` : "Math mission"}</span>
+          <span className="quiz-label">{topicName ? `${topicName} mission` : "Math mission"}</span>
           {questions && <div className="progress-track" aria-hidden="true"><div className="progress-fill" style={{ width: `${((index + 1) / questions.length) * 100}%` }} /></div>}
         </div>
-        <h1>{operation ? `${operation[0].toUpperCase()}${operation.slice(1)} quiz` : "Math quiz"}</h1>
+        <h1>{topicName ? `${topicName} quiz` : "Math quiz"}</h1>
         {offline && <p className="status-card" role="status">You're practicing offline. Multiplayer is unavailable.</p>}
         {error ? <p className="error-card" role="alert">{error}</p> : !question || !ready ? <p role="status">Loading quiz…</p> : (
           <>
