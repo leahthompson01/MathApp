@@ -11,7 +11,7 @@ npm ci
 npm run dev
 ```
 
-Solo calculus runs in the browser. Arithmetic and multiplayer use [FlaskMathAPI](https://github.com/leahthompson01/FlaskMathAPI), at `http://localhost:8000` by default. To use a different backend, set `VITE_API_URL` in `.env.local` or in the build environment. The same URL serves HTTP and Socket.IO; allow the frontend's origin in the backend's CORS configuration. Use HTTPS for the API when serving the frontend over HTTPS.
+Solo calculus runs in the browser. Arithmetic normally uses [FlaskMathAPI](https://github.com/leahthompson01/FlaskMathAPI), at `http://localhost:8000` by default. If it can't be reached, solo arithmetic generates questions locally and multiplayer is unavailable. To use a different backend, set `VITE_API_URL` in `.env.local` or in the build environment. The same URL serves HTTP and Socket.IO; allow the frontend's origin in the backend's CORS configuration. Use HTTPS for the API when serving the frontend over HTTPS.
 
 ## Build and verify
 

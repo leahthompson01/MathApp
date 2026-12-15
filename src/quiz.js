@@ -1,3 +1,28 @@
+const arithmetic = {
+  addition: (a, b) => [`${a} + ${b}`, a + b],
+  subtraction: (a, b) => [`${a} − ${b}`, a - b],
+  multiplication: (a, b) => [`${a} × ${b}`, a * b],
+  division: (a, b) => [`${a * b} ÷ ${b}`, a],
+};
+
+export function arithmeticQuestions(operation) {
+  const roll = () => 1 + Math.floor(Math.random() * 12);
+  return Array.from({ length: 10 }, () => {
+    const [expression, rightAnswer] = arithmetic[operation](roll(), roll());
+    const offsets = [-5, -4, -3, -2, -1, 1, 2, 3, 4, 5];
+    const answerChoices = [rightAnswer];
+    while (answerChoices.length < 4) {
+      const [offset] = offsets.splice(Math.floor(Math.random() * offsets.length), 1);
+      answerChoices.push(rightAnswer + offset);
+    }
+    return {
+      question: `What is ${expression}?`,
+      rightAnswer,
+      answerChoices: answerChoices.sort((a, b) => a - b),
+    };
+  });
+}
+
 export function calculusQuestions() {
   return [2, 3, 4, 5, 6].flatMap((coefficient) => [
     calculusQuestion(

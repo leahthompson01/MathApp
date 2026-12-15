@@ -75,6 +75,35 @@ it("loads the backend's encoded arithmetic questions and submits a one-question 
   expect(io).not.toHaveBeenCalled();
 });
 
+it("falls back to local arithmetic and reports multiplayer offline if the request is blocked", async () => {
+  fetchMock.mockRejectedValue(new TypeError("Failed to fetch"));
+  const user = open("/choiceScreen");
+  await user.click(screen.getByRole("link", { name: "Division" }));
+  expect(await screen.findByRole("heading", { name: /What is \d+ ÷ \d+\?/ })).toBeTruthy();
+  expect(screen.getByRole("status").textContent).toContain("Multiplayer is unavailable");
+  expect(io).not.toHaveBeenCalled();
+});
+
+it("reports that hosting is offline when the API rejects access", async () => {
+  fetchMock.mockResolvedValue({ ok: false, status: 401 });
+  const user = open("/choiceScreen");
+  await user.type(screen.getByLabelText("Your username"), "Grace");
+  await user.click(screen.getByRole("button", { name: "Host Addition" }));
+  expect((await screen.findByRole("alert")).textContent).toContain("Multiplayer is offline");
+  expect(io).not.toHaveBeenCalled();
+});
+
+it("reports that hosting is offline if the quiz loads but the socket fails", async () => {
+  const socket = mockSocket();
+  fetchMock.mockImplementation(() => respond([question]));
+  const user = open("/choiceScreen");
+  await user.type(screen.getByLabelText("Your username"), "Grace");
+  await user.click(screen.getByRole("button", { name: "Host Addition" }));
+  await waitFor(() => expect(socket.connect).toHaveBeenCalledOnce());
+  await act(async () => socket.trigger("connect_error"));
+  expect((await screen.findByRole("alert")).textContent).toContain("Multiplayer is offline");
+});
+
 it("publishes the host quiz once the room is assigned, submits a score and cleans up", async () => {
   const socket = mockSocket();
   fetchMock.mockImplementation((url) => respond(url.includes("/users/") ? people : [JSON.stringify(question)]));

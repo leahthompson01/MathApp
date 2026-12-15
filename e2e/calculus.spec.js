@@ -18,3 +18,12 @@ test("grades a solo calculus quiz from the home page", async ({ page }) => {
   await expect(page.getByRole("button", { name: "4 (correct)" })).toBeVisible();
   await expect(page.getByRole("button", { name: "2 (your choice)" })).toBeVisible();
 });
+
+test("keeps solo arithmetic playable when its API is blocked", async ({ page }) => {
+  await page.route("**/quiz/division", (route) => route.abort());
+  await page.goto("/choiceScreen");
+  await page.getByRole("link", { name: "Division" }).click();
+  await expect(page.getByRole("status")).toHaveText("You're practicing offline. Multiplayer is unavailable.");
+  await expect(page.getByRole("heading", { name: /What is \d+ ÷ \d+\?/ })).toBeVisible();
+  await expect(page.getByRole("group", { name: "Answer choices" }).getByRole("button")).toHaveCount(4);
+});

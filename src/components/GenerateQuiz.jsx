@@ -1,7 +1,9 @@
 import { useEffect, useRef, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { createSocket, getQuestions, getUsers, parseResults, roomCodeFrom } from "../api";
-import { calculusQuestions, gradeQuiz } from "../quiz";
+import { arithmeticQuestions, calculusQuestions, gradeQuiz } from "../quiz";
+
+const offlineMessage = "Multiplayer is offline. Solo practice is still available.";
 
 export default function GenerateQuiz() {
   const { key, state } = useLocation();
@@ -16,6 +18,7 @@ function Quiz({ operation, room, username, mode }) {
   const multiplayer = mode === "host" || mode === "join";
   const [questions, setQuestions] = useState(() => operation === "calculus" ? calculusQuestions() : null);
   const [error, setError] = useState("");
+  const [offline, setOffline] = useState(false);
   const [roomCode, setRoomCode] = useState(null);
   const [users, setUsers] = useState([]);
   const [results, setResults] = useState([]);
@@ -29,11 +32,19 @@ function Quiz({ operation, room, username, mode }) {
     const controller = new AbortController();
     getQuestions({ operation, room }, controller.signal).then((data) => {
       if (!controller.signal.aborted) setQuestions(data);
-    }).catch(() => {
-      if (!controller.signal.aborted) setError(room ? "Couldn't load that lobby. Check the code and ask the host if the quiz is ready." : "Couldn't load this quiz. Try again in a moment.");
+    }).catch((failure) => {
+      if (controller.signal.aborted) return;
+      if (room && failure.status === 404) {
+        setError("Couldn't load that lobby. Check the code and ask the host if the quiz is ready.");
+      } else if (multiplayer) {
+        setError(offlineMessage);
+      } else {
+        setOffline(true);
+        setQuestions(arithmeticQuestions(operation));
+      }
     });
     return () => controller.abort();
-  }, [operation, room]);
+  }, [multiplayer, operation, room]);
 
   useEffect(() => {
     if (!multiplayer || !questions) return;
@@ -75,7 +86,10 @@ function Quiz({ operation, room, username, mode }) {
     socket.on("blank_quiz", () => {
       if (mode === "host" && activeRoom) socket.emit("quiz_start", { msg: activeRoom, quiz: questions });
     });
-    socket.on("connect_error", () => setError("Couldn't connect to multiplayer. Try again in a moment."));
+    socket.on("connect_error", () => {
+      window.clearTimeout(timeout);
+      setError(offlineMessage);
+    });
     socket.on("disconnect", () => setError("The lobby connection closed. Rejoin to continue."));
     const timeout = window.setTimeout(() => setError("Couldn't enter the lobby. Try again in a moment."), 10_000);
     socket.connect();
@@ -104,6 +118,7 @@ function Quiz({ operation, room, username, mode }) {
     <div className={multiplayer ? "layout" : undefined}>
       <section className="panel">
         <h1>{operation ? `${operation[0].toUpperCase()}${operation.slice(1)} quiz` : "Math quiz"}</h1>
+        {offline && <p role="status">You're practicing offline. Multiplayer is unavailable.</p>}
         {error ? <p role="alert">{error}</p> : !question || !ready ? <p role="status">Loading quiz…</p> : (
           <>
             {submitted && <p role="status">Your score: {score} / {questions.length}</p>}
@@ -130,7 +145,7 @@ function Quiz({ operation, room, username, mode }) {
             </div>
           </>
         )}
-        {!multiplayer && <p><Link to="/choiceScreen">Back to quizzes</Link></p>}
+        {(!multiplayer || error) && <p><Link to="/choiceScreen">Back to quizzes</Link></p>}
       </section>
       {multiplayer && (
         <aside className="panel lobby">

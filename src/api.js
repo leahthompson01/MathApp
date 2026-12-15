@@ -3,8 +3,10 @@ import { io } from "socket.io-client";
 const apiUrl = (import.meta.env.VITE_API_URL || "http://localhost:8000").replace(/\/+$/, "");
 
 async function get(path, signal) {
-  const response = await fetch(`${apiUrl}${path}`, { signal });
-  if (!response.ok) throw new Error(`API returned ${response.status}`);
+  const response = await fetch(`${apiUrl}${path}`, {
+    signal: AbortSignal.any([signal, AbortSignal.timeout(5000)]),
+  });
+  if (!response.ok) throw Object.assign(new Error(`API returned ${response.status}`), { status: response.status });
   return response.json();
 }
 

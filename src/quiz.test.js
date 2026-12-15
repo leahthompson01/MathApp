@@ -1,5 +1,23 @@
 import { describe, expect, it } from "vitest";
-import { calculusQuestions, gradeQuiz } from "./quiz";
+import { arithmeticQuestions, calculusQuestions, gradeQuiz } from "./quiz";
+
+it.each([
+  ["addition", "+", (a, b) => a + b],
+  ["subtraction", "−", (a, b) => a - b],
+  ["multiplication", "×", (a, b) => a * b],
+  ["division", "÷", (a, b) => a / b],
+])("generates ten correctly graded offline %s questions", (operation, symbol, compute) => {
+  const questions = arithmeticQuestions(operation);
+  expect(questions).toHaveLength(10);
+  for (const { question, rightAnswer, answerChoices } of questions) {
+    const [, a, operator, b] = question.match(/^What is (\d+) (\S) (\d+)\?$/);
+    expect(operator).toBe(symbol);
+    expect(rightAnswer).toBe(compute(Number(a), Number(b)));
+    expect(Number.isInteger(rightAnswer)).toBe(true);
+    expect(new Set(answerChoices).size).toBe(4);
+    expect(answerChoices).toContain(rightAnswer);
+  }
+});
 
 describe("calculus quizzes", () => {
   it("provides the expected derivative and definite integral answers, each among distinct choices", () => {
