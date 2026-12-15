@@ -133,18 +133,23 @@ function Quiz({ operation, room, username, mode }) {
 
   return (
     <div className={multiplayer ? "layout" : undefined}>
-      <section className="panel">
+      <section className="panel quiz-panel">
+        <div className="quiz-topline">
+          <span className="quiz-label">{operation ? `${operation[0].toUpperCase()}${operation.slice(1)} mission` : "Math mission"}</span>
+          {questions && <div className="progress-track" aria-hidden="true"><div className="progress-fill" style={{ width: `${((index + 1) / questions.length) * 100}%` }} /></div>}
+        </div>
         <h1>{operation ? `${operation[0].toUpperCase()}${operation.slice(1)} quiz` : "Math quiz"}</h1>
-        {offline && <p role="status">You're practicing offline. Multiplayer is unavailable.</p>}
-        {error ? <p role="alert">{error}</p> : !question || !ready ? <p role="status">Loading quiz…</p> : (
+        {offline && <p className="status-card" role="status">You're practicing offline. Multiplayer is unavailable.</p>}
+        {error ? <p className="error-card" role="alert">{error}</p> : !question || !ready ? <p role="status">Loading quiz…</p> : (
           <>
-            {submitted && <p role="status">Your score: {reportedScore} / {questions.length}</p>}
+            {submitted && <p className="status-card" role="status">Your score: {reportedScore} / {questions.length}</p>}
             <p>Question {index + 1} of {questions.length}</p>
-            <h2>{question.question}</h2>
+            <div className="question-card"><h2>{question.question}</h2></div>
             <div className="answerChoices" role="group" aria-label="Answer choices">
               {question.answerChoices.map((answer) => (
                 <button
                   key={answer}
+                  className={submitted && answer === question.rightAnswer ? "correct" : submitted && answers[index] === answer ? "incorrect" : undefined}
                   aria-pressed={answers[index] === answer}
                   disabled={submitted}
                   onClick={() => setAnswers((previous) => ({ ...previous, [index]: answer }))}
@@ -167,12 +172,12 @@ function Quiz({ operation, room, username, mode }) {
       {multiplayer && (
         <aside className="panel lobby">
           <h2>Lobby</h2>
-          {roomCode && <p>Lobby code: <strong>{roomCode}</strong></p>}
-          {!!users.length && <ul aria-label="Players">{users.map((user) => <li key={user.username}>{user.username}</li>)}</ul>}
+          {roomCode && <p>Lobby code: <strong className="lobby-code">{roomCode}</strong></p>}
+          {!!users.length && <ul className="players-list" aria-label="Players">{users.map((user) => <li key={user.username}>{user.username}</li>)}</ul>}
           {!!results.length && (
             <>
               <h3>Results</h3>
-              <ol>{results.map((result) => <li key={result.username}>{result.username}: {result.score}</li>)}</ol>
+              <ol className="results-list">{results.map((result) => <li key={result.username}>{result.username}: {result.score}</li>)}</ol>
             </>
           )}
           <button onClick={() => navigate("/")}>Leave lobby</button>
