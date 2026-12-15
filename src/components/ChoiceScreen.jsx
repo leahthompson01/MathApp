@@ -7,6 +7,7 @@ const operations = [
   ["Subtraction", "−"],
   ["Multiplication", "×"],
   ["Division", "÷"],
+  ["Calculus", "∫"],
 ];
 
 export default function ChoiceScreen() {
@@ -19,13 +20,13 @@ export default function ChoiceScreen() {
         <h1>Choose a quiz</h1>
         <h2>Solo practice</h2>
         <div className="options">
-          {[...operations, ["Calculus", "∫"]].map(([name, symbol]) => (
+          {operations.map(([name, symbol]) => (
             <Link key={name} className="button" to="/quiz" state={{ operation: name.toLowerCase() }}>
               <span aria-hidden="true">{symbol} </span>{name}
             </Link>
           ))}
         </div>
-        <h2>Host an arithmetic quiz</h2>
+        <h2>Host a multiplayer quiz</h2>
         <label htmlFor="host-username">Your username</label>
         <input id="host-username" value={username} onChange={(event) => setUsername(event.target.value)} />
         <div className="options">

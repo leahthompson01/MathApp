@@ -16,7 +16,8 @@ export default function GenerateQuiz() {
 function Quiz({ operation, room, username, mode }) {
   const navigate = useNavigate();
   const multiplayer = mode === "host" || mode === "join";
-  const [questions, setQuestions] = useState(() => operation === "calculus" ? calculusQuestions() : null);
+  const soloCalculus = operation === "calculus" && !multiplayer;
+  const [questions, setQuestions] = useState(() => soloCalculus ? calculusQuestions() : null);
   const [error, setError] = useState("");
   const [offline, setOffline] = useState(false);
   const [roomCode, setRoomCode] = useState(null);
@@ -28,13 +29,15 @@ function Quiz({ operation, room, username, mode }) {
   const socketRef = useRef(null);
 
   useEffect(() => {
-    if (operation === "calculus") return;
+    if (soloCalculus) return;
     const controller = new AbortController();
     getQuestions({ operation, room }, controller.signal).then((data) => {
       if (!controller.signal.aborted) setQuestions(data);
     }).catch((failure) => {
       if (controller.signal.aborted) return;
-      if (room && failure.status === 404) {
+      if (mode === "host" && operation === "calculus" && failure.status === 404) {
+        setQuestions(calculusQuestions());
+      } else if (room && failure.status === 404) {
         setError("Couldn't load that lobby. Check the code and ask the host if the quiz is ready.");
       } else if (multiplayer) {
         setError(offlineMessage);
@@ -44,7 +47,7 @@ function Quiz({ operation, room, username, mode }) {
       }
     });
     return () => controller.abort();
-  }, [multiplayer, operation, room]);
+  }, [mode, multiplayer, operation, room, soloCalculus]);
 
   useEffect(() => {
     if (!multiplayer || !questions) return;
