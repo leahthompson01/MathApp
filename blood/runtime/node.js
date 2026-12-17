@@ -9,7 +9,7 @@ function send(socket, text) {
   if (socket?.readyState === WebSocket.OPEN) socket.send(text);
 }
 
-export function createNodeRuntime({ host = '127.0.0.1', ...options } = {}) {
+export function createNodeRuntime({ host = '127.0.0.1', assets = new Map(), ...options } = {}) {
   const attached = new WeakSet();
   const handles = new WeakMap();
   const sockets = new Map();
@@ -34,7 +34,10 @@ export function createNodeRuntime({ host = '127.0.0.1', ...options } = {}) {
               path: incoming.url.split('?', 1)[0],
               body: Buffer.concat(chunks).toString('utf8'),
             };
-            const response = handler(request);
+            const asset = assets.get(request.path);
+            const response = asset && (request.method === 'GET' || request.method === 'HEAD')
+              ? { status: 200, ...asset }
+              : handler(request);
             outgoing.writeHead(response.status, { 'Content-Type': response.contentType }).end(response.body);
           } catch {
             if (!outgoing.headersSent) outgoing.writeHead(500).end();

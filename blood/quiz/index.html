@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Operation Battles</title>
+  <link rel="stylesheet" href="/App.css">
+  <link rel="stylesheet" href="/quiz.css">
+</head>
+<body>
+  <div id="root" class="app">
+    <nav class="navbar" aria-label="Main">
+      <ul>
+        <li><img class="mainLogo" src="/logo.png" alt="Math Matches"></li>
+        <li><button id="nav-home" type="button">Home</button></li>
+        <li><button id="nav-quizzes" type="button">Quizzes</button></li>
+      </ul>
+    </nav>
+    <div class="quizShell">
+      <aside class="lobby" aria-label="Lobby">
+        <form id="join-form">
+          <label for="username">Username</label>
+          <input id="username" name="username" autocomplete="nickname" required>
+          <label for="join-code">Lobby Code</label>
+          <input id="join-code" name="room" inputmode="numeric" required>
+          <button type="submit">Join Lobby</button>
+        </form>
+        <div id="room" hidden>
+          <p>Lobby Code: <strong id="room-code"></strong></p>
+          <p>Players in this lobby</p>
+          <ul id="roster" aria-live="polite"></ul>
+          <button id="leave" type="button">Leave Lobby</button>
+        </div>
+      </aside>
+      <main class="quizMain">
+        <p id="status" role="status">Connecting…</p>
+        <button id="reconnect" type="button" hidden>Reconnect</button>
+        <section id="home" class="home">
+          <h1>Operation Battles</h1>
+          <h2>Battle to see who has the best math skills in Operation Battles!</h2>
+          <p>Practice on your own or compete with friends in a multiplayer quiz.</p>
+          <div><button id="get-started" type="button">Get Started</button></div>
+        </section>
+        <section id="choice" class="optionsPage optionsSection" hidden>
+          <h2>Choose What Topic You Want to Be Quizzed On</h2>
+          <p>Enter your username, then choose an operation to create a lobby.</p>
+          <div class="options">
+            <div><button id="addition" type="button"><span aria-hidden="true">+</span>Addition</button></div>
+            <div><button id="subtraction" type="button"><span aria-hidden="true">−</span>Subtraction</button></div>
+            <div><button id="division" type="button"><span aria-hidden="true">÷</span>Division</button></div>
+            <div><button id="multiplication" type="button"><span aria-hidden="true">×</span>Multiplication</button></div>
+          </div>
+        </section>
+        <section id="lobby-screen" hidden>
+          <h2>Quiz Lobby</h2>
+          <p>Share your lobby code with friends so they can join before everyone submits. You can also play on your own.</p>
+          <button id="start-quiz" type="button">Start Quiz</button>
+        </section>
+        <section id="quiz" class="quizPage" hidden>
+          <div class="questionsContainer">
+            <p id="progress"></p>
+            <h2 id="prompt" aria-live="polite"></h2>
+            <div class="answerChoices">
+              <button id="answer-0" class="indivAnswerOption" type="button"></button>
+              <button id="answer-1" class="indivAnswerOption" type="button"></button>
+              <button id="answer-2" class="indivAnswerOption" type="button"></button>
+              <button id="answer-3" class="indivAnswerOption" type="button"></button>
+            </div>
+            <div class="quizButtons">
+              <button id="previous" type="button">Previous</button>
+              <button id="next" type="button">Next</button>
+              <button id="submit" type="button" hidden>Submit Quiz</button>
+            </div>
+          </div>
+        </section>
+        <section id="waiting" hidden>
+          <h2>Quiz Submitted</h2>
+          <p>Waiting for the other players to finish…</p>
+        </section>
+        <section id="results" class="scores" hidden>
+          <h2>Results</h2>
+          <ul id="rankings"></ul>
+          <button id="play-again" type="button">Play Again</button>
+        </section>
+      </main>
+    </div>
+  </div>
+  <script type="module">
+    import { createProgram } from '/client.js';
+    import { createBrowserRuntime } from '/runtime/browser.js';
+    createProgram(createBrowserRuntime()).main();
+  </script>
+</body>
+</html>
