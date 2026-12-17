@@ -59,6 +59,19 @@ test('requires declared effects for direct calls, indirect calls, and callbacks'
   for (const [source, diagnostic] of invalid) assert.throws(() => compile(source), diagnostic);
 });
 
+test('checks JSON value types and requires the new effects', () => {
+  const invalid = [
+    ['fn main() { Json.object(); }', /needs \{ Json \}/],
+    ['fn main() { State.get("quiz"); }', /needs \{ State \}/],
+    ['fn main() { Text.fromInt(42); }', /needs \{ Text \}/],
+    ['fn main(socket: Socket) { WebSocket.id(socket); }', /needs \{ WebSocket \}/],
+    ['fn main() needs { Json } { Json.stringify(42); }', /expected JsonValue, found Int/],
+    ['fn main(socket: Socket) needs { WebSocket } { WebSocket.sendTo(socket, "hello"); }',
+      /expected String, found Socket/],
+  ];
+  for (const [source, diagnostic] of invalid) assert.throws(() => compile(source), diagnostic);
+});
+
 test('emits executable JS with scalar operations, control flow, and safe names', async () => {
   const program = await load(`
 fn total(limit: Int) -> Int {
