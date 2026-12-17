@@ -1,11 +1,18 @@
+import { randomUUID } from 'node:crypto';
 import { createServer } from 'node:http';
 import { WebSocket, WebSocketServer } from 'ws';
 import { commonEffects } from './shared.js';
 
 const maxPayload = 1024 * 1024;
 
+function send(socket, text) {
+  if (socket?.readyState === WebSocket.OPEN) socket.send(text);
+}
+
 export function createNodeRuntime({ host = '127.0.0.1', ...options } = {}) {
   const attached = new WeakSet();
+  const handles = new WeakMap();
+  const sockets = new Map();
   return {
     ...commonEffects(options),
     Http: {
@@ -56,12 +63,19 @@ export function createNodeRuntime({ host = '127.0.0.1', ...options } = {}) {
         const endpoint = new WebSocketServer({ server, path, maxPayload });
         endpoint.on('error', () => endpoint.close());
         endpoint.on('connection', (socket) => {
+          const id = randomUUID();
+          handles.set(socket, id);
+          sockets.set(id, socket);
           const notify = (callback, ...args) => {
             try { callback(socket, ...args); }
             catch { socket.close(1011); }
           };
           socket.on('error', () => socket.terminate());
-          socket.once('close', () => notify(onClose));
+          socket.once('close', () => {
+            sockets.delete(id);
+            notify(onClose);
+            handles.delete(socket);
+          });
           socket.on('message', (data, binary) => {
             if (binary) socket.close(1003);
             else notify(onMessage, data.toString('utf8'));
@@ -69,8 +83,10 @@ export function createNodeRuntime({ host = '127.0.0.1', ...options } = {}) {
           notify(onOpen);
         });
       },
-      send(socket, text) {
-        if (socket.readyState === WebSocket.OPEN) socket.send(text);
+      send,
+      id: (socket) => handles.get(socket) ?? '',
+      sendTo(id, text) {
+        send(sockets.get(id), text);
       },
       close(socket) {
         socket.close();

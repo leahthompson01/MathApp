@@ -1,7 +1,7 @@
 import { BloodError } from './lexer.js';
 import { effects } from './effects.js';
 
-const types = new Set(['Int', 'String', 'Bool', 'Unit', 'Request', 'Response', 'Server', 'Socket']);
+const types = new Set(['Int', 'String', 'Bool', 'Unit', 'Request', 'Response', 'Server', 'Socket', 'JsonValue']);
 const scalarTypes = new Set(['Int', 'String', 'Bool']);
 const arithmetic = new Set(['+', '-', '*', '/', '%']);
 const comparison = new Set(['<', '<=', '>', '>=']);

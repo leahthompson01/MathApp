@@ -3,7 +3,7 @@ This is the repo for my 100 hours project which is a Math App.
 
 ## Blood compiler and runtime
 
-`blood/` contains an **unofficial, JavaScript-targeted subset** inspired by the typed effects described at [blood-lang.org](https://blood-lang.org/) and in [anomalyco/blood](https://github.com/anomalyco/blood). The official compiler and reference were not available when this subset was written. This is not the native/Wasm compiler; it does not implement ownership, refinement types, or `fails`, and source compatibility is not guaranteed. The React app and its build are unchanged. App migration is separate.
+`blood/` contains an **unofficial, JavaScript-targeted subset** inspired by the typed effects described at [blood-lang.org](https://blood-lang.org/) and in [anomalyco/blood](https://github.com/anomalyco/blood). The official compiler and reference were not available when this subset was written. This is not the native/Wasm compiler; it does not implement ownership, refinement types, or `fails`, and source compatibility is not guaranteed.
 
 Use Node.js 22+ and install dependencies with `npm ci`:
 
@@ -22,7 +22,7 @@ fn pick(low: Int, high: Int) -> Int needs { Random } {
 }
 ```
 
-- A source file contains named functions with typed parameters and an optional return type (defaults to `Unit`). Static types include `Int` (safe integers), `String`, `Bool`, `Unit`, and opaque runtime handles `Request`, `Response`, `Server`, and `Socket`.
+- A source file contains named functions with typed parameters and an optional return type (defaults to `Unit`). Static types include `Int` (safe integers), `String`, `Bool`, `Unit`, `JsonValue`, and opaque runtime handles `Request`, `Response`, `Server`, and `Socket`.
 - Statements include immutable `let`, mutable `var`, assignment, `return`, `if`/`else`, and `while`. Bindings infer their type unless annotated. Expressions support function calls, integer arithmetic, string concatenation, scalar equality, integer comparisons, and Boolean operators. Division truncates toward zero; overflow and division or remainder by zero fail at runtime.
 - Declare capabilities in `needs { Effect, ... }`. The checker rejects undeclared effects used directly, through another function, or through a named callback passed to a runtime operation.
 
@@ -33,10 +33,27 @@ fn pick(low: Int, high: Int) -> Int needs { Random } {
 | `Console` | `log(String)` | Node and browser |
 | `Clock` | `now() -> Int` (Unix milliseconds) | Node and browser |
 | `Random` | `int(Int, Int) -> Int` (inclusive, not cryptographic) | Node and browser |
+| `Json` | Parse, serialize, construct, and inspect `JsonValue` objects and arrays | Node and browser |
+| `State` | `get(String) -> JsonValue`, `set(String, JsonValue)`, `remove(String)` (in memory per runtime instance) | Node and browser |
+| `Text` | `fromInt(Int)`, `startsWith(String, String)`, `stripPrefix(String, String)`, `trim(String)` | Node and browser |
 | `Http` | `listen(port, handler) -> Server`; `port(Server)`; `method(Request)`, `path(Request)`, `body(Request)`; `response(status, contentType, body) -> Response` | Node |
-| `WebSocket` | `attach(server, path, onOpen, onMessage, onClose)`; `send(Socket, String)`; `close(Socket)` | Node |
+| `WebSocket` | `attach(server, path, onOpen, onMessage, onClose)`; `send(Socket, String)`; `id(Socket) -> String`; `sendTo(String, String)`; `close(Socket)` | Node |
 | `Dom` | `text(id)`, `setText(id, text)`, `value(id)`, `onClick(id, handler)` | Browser |
 
 The Node runtime binds to loopback by default. HTTP takes a named `(Request) -> Response` handler and supports UTF-8 request bodies up to 1 MiB. WebSocket attaches one text endpoint to an HTTP server; open and close callbacks take a `Socket`, and message callbacks take a `Socket` and a `String`. The browser runtime uses element IDs, updates text without interpreting HTML, and accepts a named zero-argument click handler. Use `createBrowserRuntime()` from `blood/runtime/browser.js` to initialize a compiled browser module with `createProgram(createBrowserRuntime()).main()`.
+
+### Blood quiz server
+
+```sh
+node blood/bloodc.js run blood/quiz/server.blood
+curl http://127.0.0.1:8000/quiz/addition
+```
+
+- `GET /` returns health information. `GET /quiz/<operation>` returns 10 standalone questions with answer keys for `addition`, `subtraction`, `multiplication`, or `division`. `GET /users/<roomId>` returns the room roster as `{username, quizSubmitted}` objects.
+- Connect to `ws://127.0.0.1:8000/ws` and send JSON text messages with a `type`. Send `create_room` with `username` and `operation`, or `join_room` with `username` and the creator's `roomId`. The `room_created` or `room_joined` reply includes the shared quiz with no answer keys, and joining broadcasts `player_joined`. Each question has a `question` prompt, an `operand` symbol, and four numeric `answerChoices`.
+- Send `submit_answers` with `roomId` and `answers`, an array of 10 integers in question order. The server grades the first valid submission per player and replies with `answers_submitted`. Once all remaining players have submitted, it broadcasts `results` with `rankings` (entries contain `rank`, `username`, `score`, and `total`). Equal scores share a rank. Invalid messages, duplicate submissions, and attempts to join a completed round receive an `error`.
+- A `leave_room` message with `roomId` or a disconnect removes that socket from the room and broadcasts `player_left` to the remaining players. Empty rooms are deleted. Rooms are in memory and hold one round each.
+
+The existing React app still uses the Flask/Socket.IO protocol; it is not connected to the native WebSocket server in this backend migration.
 
 Run `npm run test:blood` for all Blood tests, `npm run test:coverage` for unit coverage, and `npm run test:e2e` for CLI and HTTP/WebSocket integration tests. `npm run build` still builds the existing React app.

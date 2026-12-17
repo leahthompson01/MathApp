@@ -1,0 +1,347 @@
+fn operator(operation: String) -> String {
+  if operation == "addition" { return "+"; }
+  if operation == "subtraction" { return "-"; }
+  if operation == "multiplication" { return "•"; }
+  if operation == "division" { return "÷"; }
+  return "";
+}
+
+fn answerChoices(answer: Int) -> JsonValue needs { Json, Random } {
+  let choices = Json.array();
+  let correctIndex = Random.int(0, 3);
+  var index = 0;
+  var used = 0;
+  while index < 4 {
+    var choice = answer;
+    if index != correctIndex {
+      var remaining = Random.int(1, 30 - used);
+      var candidate = answer - 15;
+      while remaining > 0 {
+        var available = candidate != answer;
+        var previous = 0;
+        while previous < index {
+          if Json.int(Json.at(choices, previous)) == candidate { available = false; }
+          previous = previous + 1;
+        }
+        if available { remaining = remaining - 1; }
+        if remaining == 0 { choice = candidate; }
+        candidate = candidate + 1;
+      }
+      used = used + 1;
+    }
+    Json.push(choices, Json.fromInt(choice));
+    index = index + 1;
+  }
+  return choices;
+}
+
+fn question(symbol: String) -> JsonValue needs { Json, Random, Text } {
+  var left = 0;
+  var right = 0;
+  var answer = 0;
+  if symbol == "÷" {
+    right = Random.int(-25, 24);
+    if right >= 0 { right = right + 1; }
+    var magnitude = right;
+    if magnitude < 0 { magnitude = -magnitude; }
+    let limit = 25 / magnitude;
+    answer = Random.int(-limit, limit);
+    left = answer * right;
+  } else {
+    left = Random.int(-25, 25);
+    right = Random.int(-25, 25);
+    answer = left + right;
+    if symbol == "-" { answer = left - right; }
+    if symbol == "•" { answer = left * right; }
+  }
+  let item = Json.object();
+  let prompt = "What is the result of " + Text.fromInt(left) + " " + symbol + " " + Text.fromInt(right) + "?";
+  Json.set(item, "question", Json.fromString(prompt));
+  Json.set(item, "operand", Json.fromString(symbol));
+  Json.set(item, "answerChoices", answerChoices(answer));
+  Json.set(item, "rightAnswer", Json.fromInt(answer));
+  return item;
+}
+
+fn generateQuiz(symbol: String) -> JsonValue needs { Json, Random, Text } {
+  let quiz = Json.array();
+  var index = 0;
+  while index < 10 {
+    Json.push(quiz, question(symbol));
+    index = index + 1;
+  }
+  return quiz;
+}
+
+fn publicQuiz(quiz: JsonValue) -> JsonValue needs { Json } {
+  let items = Json.array();
+  var index = 0;
+  while index < Json.length(quiz) {
+    let question = Json.at(quiz, index);
+    let item = Json.object();
+    Json.set(item, "question", Json.get(question, "question"));
+    Json.set(item, "operand", Json.get(question, "operand"));
+    Json.set(item, "answerChoices", Json.get(question, "answerChoices"));
+    Json.push(items, item);
+    index = index + 1;
+  }
+  return items;
+}
+
+fn field(value: JsonValue, name: String) -> String needs { Json } {
+  return Json.string(Json.get(value, name));
+}
+
+fn event(kind: String, roomId: String) -> JsonValue needs { Json } {
+  let payload = Json.object();
+  Json.set(payload, "type", Json.fromString(kind));
+  Json.set(payload, "roomId", Json.fromString(roomId));
+  return payload;
+}
+
+fn error(message: String) -> JsonValue needs { Json } {
+  let payload = Json.object();
+  Json.set(payload, "type", Json.fromString("error"));
+  Json.set(payload, "message", Json.fromString(message));
+  return payload;
+}
+
+fn sendError(socket: Socket, message: String) needs { Json, WebSocket } {
+  WebSocket.send(socket, Json.stringify(error(message)));
+}
+
+fn roomFor(roomId: String) -> JsonValue needs { State } {
+  return State.get("room:" + roomId);
+}
+
+fn membership(socketId: String) -> String needs { Json, State } {
+  return Json.string(State.get("socket:" + socketId));
+}
+
+fn users(players: JsonValue) -> JsonValue needs { Json } {
+  let roster = Json.array();
+  var index = 0;
+  while index < Json.length(players) {
+    let player = Json.at(players, index);
+    let user = Json.object();
+    Json.set(user, "username", Json.get(player, "username"));
+    Json.set(user, "quizSubmitted", Json.fromBool(Json.int(Json.get(player, "score")) >= 0));
+    Json.push(roster, user);
+    index = index + 1;
+  }
+  return roster;
+}
+
+fn response(status: Int, body: JsonValue) -> Response needs { Http, Json } {
+  return Http.response(status, "application/json; charset=utf-8", Json.stringify(body));
+}
+
+fn http(request: Request) -> Response needs { Http, Json, Random, State, Text } {
+  let path = Http.path(request);
+  if Http.method(request) != "GET" { return response(405, error("Method not allowed")); }
+  if path == "/" {
+    return response(200, Json.fromString("This API generates 10 questions for a Math quiz"));
+  }
+  if Text.startsWith(path, "/quiz/") {
+    let symbol = operator(Text.stripPrefix(path, "/quiz/"));
+    if symbol == "" { return response(400, error("Unknown operation")); }
+    return response(200, generateQuiz(symbol));
+  }
+  if Text.startsWith(path, "/users/") {
+    let room = roomFor(Text.stripPrefix(path, "/users/"));
+    if Json.isNull(room) { return response(404, error("Room not found")); }
+    return response(200, users(Json.get(room, "players")));
+  }
+  return response(404, error("Not found"));
+}
+
+fn broadcast(players: JsonValue, payload: JsonValue) needs { Json, WebSocket } {
+  let text = Json.stringify(payload);
+  var index = 0;
+  while index < Json.length(players) {
+    WebSocket.sendTo(field(Json.at(players, index), "socketId"), text);
+    index = index + 1;
+  }
+}
+
+fn addPlayer(room: JsonValue, roomId: String, socketId: String, username: String) needs { Json, State } {
+  let player = Json.object();
+  Json.set(player, "socketId", Json.fromString(socketId));
+  Json.set(player, "username", Json.fromString(username));
+  Json.set(player, "score", Json.fromInt(-1));
+  Json.push(Json.get(room, "players"), player);
+  State.set("socket:" + socketId, Json.fromString(roomId));
+}
+
+fn sendRoom(socket: Socket, kind: String, roomId: String, room: JsonValue) needs { Json, WebSocket } {
+  let payload = event(kind, roomId);
+  Json.set(payload, "operation", Json.get(room, "operation"));
+  Json.set(payload, "users", users(Json.get(room, "players")));
+  Json.set(payload, "quiz", publicQuiz(Json.get(room, "quiz")));
+  WebSocket.send(socket, Json.stringify(payload));
+}
+
+fn createRoom(socket: Socket, socketId: String, input: JsonValue) needs { Json, Random, State, Text, WebSocket } {
+  let username = Text.trim(field(input, "username"));
+  let operation = field(input, "operation");
+  let symbol = operator(operation);
+  if username == "" { sendError(socket, "Username is required"); return; }
+  if symbol == "" { sendError(socket, "Unknown operation"); return; }
+  if membership(socketId) != "" { sendError(socket, "Already in a room"); return; }
+  let nextId = Json.int(State.get("next-room-id")) + 1;
+  State.set("next-room-id", Json.fromInt(nextId));
+  let roomId = Text.fromInt(nextId);
+  let room = Json.object();
+  Json.set(room, "operation", Json.fromString(operation));
+  Json.set(room, "quiz", generateQuiz(symbol));
+  Json.set(room, "players", Json.array());
+  State.set("room:" + roomId, room);
+  addPlayer(room, roomId, socketId, username);
+  sendRoom(socket, "room_created", roomId, room);
+}
+
+fn joinRoom(socket: Socket, socketId: String, roomId: String, input: JsonValue) needs { Json, State, Text, WebSocket } {
+  let username = Text.trim(field(input, "username"));
+  if username == "" { sendError(socket, "Username is required"); return; }
+  if membership(socketId) != "" { sendError(socket, "Already in a room"); return; }
+  let room = roomFor(roomId);
+  if Json.isNull(room) { sendError(socket, "Room not found"); return; }
+  if !Json.isNull(Json.get(room, "rankings")) { sendError(socket, "Round is already complete"); return; }
+  addPlayer(room, roomId, socketId, username);
+  sendRoom(socket, "room_joined", roomId, room);
+  let players = Json.get(room, "players");
+  let payload = event("player_joined", roomId);
+  Json.set(payload, "username", Json.fromString(username));
+  Json.set(payload, "users", users(players));
+  broadcast(players, payload);
+}
+
+fn playerIndex(players: JsonValue, socketId: String) -> Int needs { Json } {
+  var index = 0;
+  while index < Json.length(players) {
+    if field(Json.at(players, index), "socketId") == socketId { return index; }
+    index = index + 1;
+  }
+  return -1;
+}
+
+fn rankings(players: JsonValue, total: Int) -> JsonValue needs { Json } {
+  let entries = Json.array();
+  var score = total;
+  while score >= 0 {
+    let rank = Json.length(entries) + 1;
+    var index = 0;
+    while index < Json.length(players) {
+      let player = Json.at(players, index);
+      if Json.int(Json.get(player, "score")) == score {
+        let entry = Json.object();
+        Json.set(entry, "rank", Json.fromInt(rank));
+        Json.set(entry, "username", Json.get(player, "username"));
+        Json.set(entry, "score", Json.fromInt(score));
+        Json.set(entry, "total", Json.fromInt(total));
+        Json.push(entries, entry);
+      }
+      index = index + 1;
+    }
+    score = score - 1;
+  }
+  return entries;
+}
+
+fn finishRound(room: JsonValue, roomId: String) needs { Json, WebSocket } {
+  if !Json.isNull(Json.get(room, "rankings")) { return; }
+  let players = Json.get(room, "players");
+  var index = 0;
+  while index < Json.length(players) {
+    if Json.int(Json.get(Json.at(players, index), "score")) < 0 { return; }
+    index = index + 1;
+  }
+  let entries = rankings(players, Json.length(Json.get(room, "quiz")));
+  Json.set(room, "rankings", entries);
+  let payload = event("results", roomId);
+  Json.set(payload, "rankings", entries);
+  broadcast(players, payload);
+}
+
+fn grade(quiz: JsonValue, answers: JsonValue) -> Int needs { Json } {
+  if Json.length(answers) != Json.length(quiz) { return -1; }
+  var index = 0;
+  var score = 0;
+  while index < Json.length(quiz) {
+    let answer = Json.at(answers, index);
+    if !Json.isInt(answer) { return -1; }
+    let expected = Json.get(Json.at(quiz, index), "rightAnswer");
+    if Json.int(answer) == Json.int(expected) { score = score + 1; }
+    index = index + 1;
+  }
+  return score;
+}
+
+fn submit(socket: Socket, socketId: String, roomId: String, answers: JsonValue) needs { Json, State, WebSocket } {
+  if roomId == "" || membership(socketId) != roomId { sendError(socket, "Not in this room"); return; }
+  let room = roomFor(roomId);
+  let players = Json.get(room, "players");
+  let player = Json.at(players, playerIndex(players, socketId));
+  if Json.int(Json.get(player, "score")) >= 0 { sendError(socket, "Answers already submitted"); return; }
+  let quiz = Json.get(room, "quiz");
+  let score = grade(quiz, answers);
+  if score < 0 { sendError(socket, "Expected 10 integer answers"); return; }
+  Json.set(player, "score", Json.fromInt(score));
+  WebSocket.send(socket, Json.stringify(event("answers_submitted", roomId)));
+  finishRound(room, roomId);
+}
+
+fn removePlayer(socketId: String, roomId: String) needs { Json, State, WebSocket } {
+  let room = roomFor(roomId);
+  let players = Json.get(room, "players");
+  let leaving = playerIndex(players, socketId);
+  let remaining = Json.array();
+  var index = 0;
+  while index < Json.length(players) {
+    if index != leaving { Json.push(remaining, Json.at(players, index)); }
+    index = index + 1;
+  }
+  State.remove("socket:" + socketId);
+  if Json.length(remaining) == 0 { State.remove("room:" + roomId); return; }
+  Json.set(room, "players", remaining);
+  let payload = event("player_left", roomId);
+  let player = Json.at(players, leaving);
+  Json.set(payload, "username", Json.get(player, "username"));
+  Json.set(payload, "users", users(remaining));
+  broadcast(remaining, payload);
+  finishRound(room, roomId);
+}
+
+fn connected(socket: Socket) {}
+
+fn message(socket: Socket, text: String) needs { Json, Random, State, Text, WebSocket } {
+  let input = Json.parse(text);
+  let kind = field(input, "type");
+  let roomId = field(input, "roomId");
+  let socketId = WebSocket.id(socket);
+  if kind == "create_room" { createRoom(socket, socketId, input); return; }
+  if kind == "join_room" { joinRoom(socket, socketId, roomId, input); return; }
+  if kind == "leave_room" {
+    if roomId == "" || membership(socketId) != roomId { sendError(socket, "Not in this room"); return; }
+    removePlayer(socketId, roomId);
+    return;
+  }
+  if kind == "submit_answers" { submit(socket, socketId, roomId, Json.get(input, "answers")); return; }
+  sendError(socket, "Unknown or invalid message");
+}
+
+fn disconnected(socket: Socket) needs { Json, State, WebSocket } {
+  let socketId = WebSocket.id(socket);
+  let roomId = membership(socketId);
+  if roomId != "" { removePlayer(socketId, roomId); }
+}
+
+fn start(port: Int) -> Server needs { Http, Json, Random, State, Text, WebSocket } {
+  let server = Http.listen(port, http);
+  WebSocket.attach(server, "/ws", connected, message, disconnected);
+  return server;
+}
+
+fn main() needs { Http, Json, Random, State, Text, WebSocket } {
+  start(8000);
+}
