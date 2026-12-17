@@ -58,6 +58,16 @@ export const effects = new Map(Object.entries({
     text: signature(['String'], 'String'),
     setText: signature(['String', 'String']),
     value: signature(['String'], 'String'),
+    setValue: signature(['String', 'String']),
     onClick: signature(['String', signature([])]),
+    onSubmit: signature(['String', signature([])]),
+    setHidden: signature(['String', 'Bool']),
+    setDisabled: signature(['String', 'Bool']),
+    setPressed: signature(['String', 'Bool']),
+    appendText: signature(['String', 'String', 'String']),
+  },
+  BrowserSocket: {
+    connect: signature(['String', signature([]), signature(['String']), signature([])]),
+    send: signature(['String'], 'Bool'),
   },
 }));

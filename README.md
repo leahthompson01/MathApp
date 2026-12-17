@@ -39,10 +39,22 @@ fn pick(low: Int, high: Int) -> Int needs { Random } {
 | `Http` | `listen(port, handler) -> Server`; `port(Server)`; `method(Request)`, `path(Request)`, `body(Request)`; `response(status, contentType, body) -> Response` | Node |
 | `WebSocket` | `attach(server, path, onOpen, onMessage, onClose)`; `send(Socket, String)`; `id(Socket) -> String`; `sendTo(String, String)`; `close(Socket)` | Node |
 | `Dom` | `text(id)`, `setText(id, text)`, `value(id)`, `onClick(id, handler)` | Browser |
+| `BrowserSocket` | `connect(path, onOpen, onMessage, onClose)`; `send(text) -> Bool` | Browser |
 
-The Node runtime binds to loopback by default. HTTP takes a named `(Request) -> Response` handler and supports UTF-8 request bodies up to 1 MiB. WebSocket attaches one text endpoint to an HTTP server; open and close callbacks take a `Socket`, and message callbacks take a `Socket` and a `String`. The browser runtime uses element IDs, updates text without interpreting HTML, and accepts a named zero-argument click handler. Use `createBrowserRuntime()` from `blood/runtime/browser.js` to initialize a compiled browser module with `createProgram(createBrowserRuntime()).main()`.
+The Node runtime binds to loopback by default. HTTP takes a named `(Request) -> Response` handler and supports UTF-8 request bodies up to 1 MiB. WebSocket attaches one text endpoint to an HTTP server; open and close callbacks take a `Socket`, and message callbacks take a `Socket` and a `String`. The browser DOM effect also supports form submits, visibility, disabled and pressed controls, and appending text elements without parsing it as HTML. BrowserSocket uses one same-origin connection (WS for HTTP, WSS for HTTPS); its message callback takes a `String` and its open/close callbacks take no arguments. Use `createBrowserRuntime()` from `blood/runtime/browser.js` to initialize a compiled browser module with `createProgram(createBrowserRuntime()).main()`.
 
-### Blood quiz server
+### Blood quiz app
+
+```sh
+npm start
+# or: PORT=3000 npm start
+```
+
+Open http://localhost:8080 (or the configured port). This starts the Blood client and Blood multiplayer server on the same port and listens on all interfaces. The startup script compiles `blood/quiz/client.blood` and `blood/quiz/server.blood`; the browser uses a static HTML shell and the original `src/App.css`. No Flask server or React build is needed.
+
+Enter a username, choose an operation to create a lobby, and share the displayed lobby code. Other players can enter that code and join from the home or quiz choice screen. Each player can start the same 10-question quiz when ready. Results appear when all remaining players submit.
+
+### Blood quiz API
 
 ```sh
 node blood/bloodc.js run blood/quiz/server.blood
@@ -54,6 +66,6 @@ curl http://127.0.0.1:8000/quiz/addition
 - Send `submit_answers` with `roomId` and `answers`, an array of 10 integers in question order. The server grades the first valid submission per player and replies with `answers_submitted`. Once all remaining players have submitted, it broadcasts `results` with `rankings` (entries contain `rank`, `username`, `score`, and `total`). Equal scores share a rank. Invalid messages, duplicate submissions, and attempts to join a completed round receive an `error`.
 - A `leave_room` message with `roomId` or a disconnect removes that socket from the room and broadcasts `player_left` to the remaining players. Empty rooms are deleted. Rooms are in memory and hold one round each.
 
-The existing React app still uses the Flask/Socket.IO protocol; it is not connected to the native WebSocket server in this backend migration.
+The standalone command still returns the API health message at `/`; the production app serves the quiz page there instead. The legacy React source is retained; `npm run build` still builds it.
 
-Run `npm run test:blood` for all Blood tests, `npm run test:coverage` for unit coverage, and `npm run test:e2e` for CLI and HTTP/WebSocket integration tests. `npm run build` still builds the existing React app.
+Run `npm run test:blood` for all Blood tests, `npm run test:coverage` for unit coverage, and `npm run test:e2e` for CLI and HTTP/WebSocket integration tests.

@@ -1,0 +1,298 @@
+fn readString(key: String) -> String needs { Json, State } {
+  return Json.string(State.get(key));
+}
+
+fn field(value: JsonValue, name: String) -> String needs { Json } {
+  return Json.string(Json.get(value, name));
+}
+
+fn screen(name: String) needs { Dom, Json, State } {
+  if name == "choice" && Dom.value("create-username") == "" {
+    Dom.setValue("create-username", Dom.value("username"));
+  }
+  State.set("screen", Json.fromString(name));
+  Dom.setHidden("home", name != "home");
+  Dom.setHidden("choice", name != "choice");
+  Dom.setHidden("lobby-screen", name != "lobby");
+  Dom.setHidden("quiz", name != "quiz");
+  Dom.setHidden("waiting", name != "waiting");
+  Dom.setHidden("results", name != "results");
+}
+
+fn status(text: String) needs { Dom } {
+  Dom.setText("status", text);
+}
+
+fn roomView(code: String) needs { Dom, Json, State } {
+  State.set("room", Json.fromString(code));
+  Dom.setText("room-code", code);
+  Dom.setHidden("room", code == "");
+  Dom.setHidden("join-form", code != "");
+}
+
+fn pending(kind: String) needs { Dom, Json, State } {
+  State.set("pending", Json.fromString(kind));
+  Dom.setDisabled("nav-home", kind != "");
+  Dom.setDisabled("nav-quizzes", kind != "");
+}
+
+fn request(kind: String, roomId: String) -> JsonValue needs { Json } {
+  let payload = Json.object();
+  Json.set(payload, "type", Json.fromString(kind));
+  Json.set(payload, "roomId", Json.fromString(roomId));
+  return payload;
+}
+
+fn send(payload: JsonValue) -> Bool needs { BrowserSocket, Dom, Json } {
+  if BrowserSocket.send(Json.stringify(payload)) { return true; }
+  status("Not connected. Reconnect and try again.");
+  return false;
+}
+
+fn enter(operation: String) needs { BrowserSocket, Dom, Json, State, Text } {
+  if readString("room") != "" || readString("pending") != "" { return; }
+  var usernameId = "create-username";
+  if operation == "" { usernameId = "username"; }
+  let username = Text.trim(Dom.value(usernameId));
+  if username == "" { status("Enter a username first."); return; }
+  var kind = "create_room";
+  var code = "";
+  if operation == "" {
+    kind = "join_room";
+    code = Text.trim(Dom.value("join-code"));
+    if code == "" { status("Enter a lobby code first."); return; }
+  }
+  let payload = request(kind, code);
+  Json.set(payload, "username", Json.fromString(username));
+  if operation != "" { Json.set(payload, "operation", Json.fromString(operation)); }
+  if send(payload) {
+    pending(kind);
+    status("Opening lobby…");
+  }
+}
+
+fn navigate(name: String) needs { BrowserSocket, Dom, Json, State } {
+  if readString("pending") != "" { return; }
+  let code = readString("room");
+  if code != "" {
+    if !send(request("leave_room", code)) { return; }
+    roomView("");
+  }
+  screen(name);
+  status("");
+}
+
+fn home() needs { BrowserSocket, Dom, Json, State } { navigate("home"); }
+fn choice() needs { BrowserSocket, Dom, Json, State } { navigate("choice"); }
+fn join() needs { BrowserSocket, Dom, Json, State, Text } { enter(""); }
+fn addition() needs { BrowserSocket, Dom, Json, State, Text } { enter("addition"); }
+fn subtraction() needs { BrowserSocket, Dom, Json, State, Text } { enter("subtraction"); }
+fn multiplication() needs { BrowserSocket, Dom, Json, State, Text } { enter("multiplication"); }
+fn division() needs { BrowserSocket, Dom, Json, State, Text } { enter("division"); }
+
+fn roster(users: JsonValue) needs { Dom, Json } {
+  Dom.setText("roster", "");
+  var i = 0;
+  while i < Json.length(users) {
+    Dom.appendText("roster", "li", field(Json.at(users, i), "username"));
+    i = i + 1;
+  }
+}
+
+fn renderResults(entries: JsonValue) needs { Dom, Json, State, Text } {
+  Dom.setText("rankings", "");
+  var i = 0;
+  while i < Json.length(entries) {
+    let entry = Json.at(entries, i);
+    let rank = Json.int(Json.get(entry, "rank"));
+    let score = Text.fromInt(Json.int(Json.get(entry, "score")));
+    let total = Text.fromInt(Json.int(Json.get(entry, "total")));
+    Dom.appendText("rankings", "li", prettyRank(rank) + " — " + field(entry, "username") + ": " + score + "/" + total);
+    i = i + 1;
+  }
+  screen("results");
+}
+
+fn prettyRank(rank: Int) -> String needs { Text } {
+  if rank == 1 { return "#1 (Winner)"; }
+  return "#" + Text.fromInt(rank);
+}
+
+fn index() -> Int needs { Json, State } { return Json.int(State.get("index")); }
+fn currentQuestion() -> JsonValue needs { Json, State } { return Json.at(State.get("quiz"), index()); }
+fn answerKey(i: Int) -> String needs { Text } { return "q" + Text.fromInt(i); }
+
+fn sortedChoices(options: JsonValue) -> JsonValue needs { Json } {
+  let sorted = Json.array();
+  var count = 0;
+  var previous = 0;
+  while count < Json.length(options) {
+    var found = false;
+    var least = 0;
+    var j = 0;
+    while j < Json.length(options) {
+      let value = Json.int(Json.at(options, j));
+      if (count == 0 || value > previous) && (!found || value < least) {
+        found = true;
+        least = value;
+      }
+      j = j + 1;
+    }
+    if !found { return sorted; }
+    Json.push(sorted, Json.fromInt(least));
+    previous = least;
+    count = count + 1;
+  }
+  return sorted;
+}
+
+fn renderQuestion() needs { Dom, Json, State, Text } {
+  let i = index();
+  let total = Json.length(State.get("quiz"));
+  let question = currentQuestion();
+  let options = sortedChoices(Json.get(question, "answerChoices"));
+  let selected = Json.get(State.get("answers"), answerKey(i));
+  Dom.setText("progress", "Question " + Text.fromInt(i + 1) + " of " + Text.fromInt(total));
+  Dom.setText("prompt", field(question, "question"));
+  var j = 0;
+  while j < Json.length(options) {
+    let id = "answer-" + Text.fromInt(j);
+    let option = Json.int(Json.at(options, j));
+    Dom.setText(id, Text.fromInt(option));
+    Dom.setPressed(id, Json.isInt(selected) && Json.int(selected) == option);
+    j = j + 1;
+  }
+  Dom.setDisabled("previous", i == 0);
+  Dom.setDisabled("next", i + 1 == total);
+  Dom.setHidden("submit", Json.int(State.get("answered")) != total);
+  Dom.setDisabled("submit", readString("pending") != "");
+}
+
+fn startQuiz() needs { Dom, Json, State, Text } {
+  if readString("screen") != "lobby" { return; }
+  screen("quiz");
+  renderQuestion();
+}
+
+fn move(step: Int) needs { Dom, Json, State, Text } {
+  if readString("screen") != "quiz" || readString("pending") != "" { return; }
+  let next = index() + step;
+  if next < 0 || next >= Json.length(State.get("quiz")) { return; }
+  State.set("index", Json.fromInt(next));
+  renderQuestion();
+}
+
+fn select(slot: Int) needs { Dom, Json, State, Text } {
+  if readString("screen") != "quiz" || readString("pending") != "" { return; }
+  let answers = State.get("answers");
+  let key = answerKey(index());
+  let options = sortedChoices(Json.get(currentQuestion(), "answerChoices"));
+  if Json.isNull(Json.get(answers, key)) {
+    State.set("answered", Json.fromInt(Json.int(State.get("answered")) + 1));
+  }
+  Json.set(answers, key, Json.at(options, slot));
+  renderQuestion();
+}
+
+fn previous() needs { Dom, Json, State, Text } { move(-1); }
+fn next() needs { Dom, Json, State, Text } { move(1); }
+fn answer0() needs { Dom, Json, State, Text } { select(0); }
+fn answer1() needs { Dom, Json, State, Text } { select(1); }
+fn answer2() needs { Dom, Json, State, Text } { select(2); }
+fn answer3() needs { Dom, Json, State, Text } { select(3); }
+
+fn submit() needs { BrowserSocket, Dom, Json, State, Text } {
+  if readString("screen") != "quiz" || readString("pending") != "" { return; }
+  let total = Json.length(State.get("quiz"));
+  if Json.int(State.get("answered")) != total { return; }
+  let answers = State.get("answers");
+  let ordered = Json.array();
+  var i = 0;
+  while i < total {
+    Json.push(ordered, Json.get(answers, answerKey(i)));
+    i = i + 1;
+  }
+  let payload = request("submit_answers", readString("room"));
+  Json.set(payload, "answers", ordered);
+  if send(payload) {
+    pending("submit_answers");
+    Dom.setDisabled("submit", true);
+    status("Submitting answers…");
+  }
+}
+
+fn message(text: String) needs { Dom, Json, State, Text } {
+  let input = Json.parse(text);
+  let kind = field(input, "type");
+  let code = field(input, "roomId");
+  if kind == "error" {
+    pending("");
+    Dom.setDisabled("submit", false);
+    status(field(input, "message"));
+    return;
+  }
+  if kind == "room_created" || kind == "room_joined" {
+    pending("");
+    roomView(code);
+    roster(Json.get(input, "users"));
+    State.set("quiz", Json.get(input, "quiz"));
+    State.set("answers", Json.object());
+    State.set("answered", Json.fromInt(0));
+    State.set("index", Json.fromInt(0));
+    status("");
+    screen("lobby");
+    return;
+  }
+  if code == "" || code != readString("room") { return; }
+  if kind == "player_joined" || kind == "player_left" { roster(Json.get(input, "users")); }
+  if kind == "answers_submitted" {
+    pending("");
+    status("");
+    screen("waiting");
+  }
+  if kind == "results" { renderResults(Json.get(input, "rankings")); }
+}
+
+fn connected() needs { Dom } {
+  Dom.setHidden("reconnect", true);
+  status("");
+}
+
+fn disconnected() needs { Dom, Json, State } {
+  pending("");
+  if readString("room") != "" {
+    roomView("");
+    screen("choice");
+  }
+  status("Disconnected. Reconnect to create or join a lobby.");
+  Dom.setHidden("reconnect", false);
+}
+
+fn connect() needs { BrowserSocket, Dom, Json, State, Text } {
+  Dom.setHidden("reconnect", true);
+  status("Connecting…");
+  BrowserSocket.connect("/ws", connected, message, disconnected);
+}
+
+fn main() needs { BrowserSocket, Dom, Json, State, Text } {
+  Dom.onClick("nav-home", home);
+  Dom.onClick("nav-quizzes", choice);
+  Dom.onClick("get-started", choice);
+  Dom.onSubmit("join-form", join);
+  Dom.onClick("addition", addition);
+  Dom.onClick("subtraction", subtraction);
+  Dom.onClick("multiplication", multiplication);
+  Dom.onClick("division", division);
+  Dom.onClick("start-quiz", startQuiz);
+  Dom.onClick("leave", home);
+  Dom.onClick("play-again", choice);
+  Dom.onClick("previous", previous);
+  Dom.onClick("next", next);
+  Dom.onClick("answer-0", answer0);
+  Dom.onClick("answer-1", answer1);
+  Dom.onClick("answer-2", answer2);
+  Dom.onClick("answer-3", answer3);
+  Dom.onClick("submit", submit);
+  Dom.onClick("reconnect", connect);
+  connect();
+}
