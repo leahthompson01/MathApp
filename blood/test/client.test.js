@@ -4,7 +4,7 @@ import test from 'node:test';
 import { createBrowserRuntime } from '../runtime/browser.js';
 import { load } from './helpers.js';
 
-test('the Blood client joins a room, captures and orders answers, and renders rankings', async () => {
+test('the Blood client creates and joins rooms, captures and orders answers, and renders rankings', async () => {
   let socket;
   class FakeSocket extends EventTarget {
     static OPEN = 1;
@@ -42,7 +42,21 @@ test('the Blood client joins a room, captures and orders answers, and renders ra
   (await load(source, runtime, { entry: true })).main();
   assert.equal(socket.url, 'wss://example.test/ws');
   socket.dispatchEvent(new Event('open'));
+  click('get-started');
+  assert.equal(element('choice').hidden, false);
+  click('addition');
+  assert.equal(text('status'), 'Enter a username first.');
+  assert.deepEqual(socket.sent, []);
+  click('nav-home');
   element('username').value = '  <Taylor>  ';
+  click('get-started');
+  assert.equal(element('create-username').value, '  <Taylor>  ');
+  element('create-username').value = '  Host  ';
+  click('addition');
+  assert.deepEqual(socket.sent.pop(), { type: 'create_room', roomId: '', username: 'Host', operation: 'addition' });
+  socket.receive({ type: 'room_created', roomId: '41', users: [{ username: 'Host' }] });
+  click('leave');
+  assert.deepEqual(socket.sent.pop(), { type: 'leave_room', roomId: '41' });
   element('join-code').value = ' 42 ';
   const submitForm = new Event('submit', { cancelable: true });
   element('join-form').dispatchEvent(submitForm);

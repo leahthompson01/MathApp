@@ -19,7 +19,7 @@
     <div class="quizShell">
       <aside class="lobby" aria-label="Lobby">
         <form id="join-form">
-          <label for="username">Username</label>
+          <label for="username">Username for joining</label>
           <input id="username" name="username" autocomplete="nickname" required>
           <label for="join-code">Lobby Code</label>
           <input id="join-code" name="room" inputmode="numeric" required>
@@ -44,6 +44,8 @@
         <section id="choice" class="optionsPage optionsSection" hidden>
           <h2>Choose What Topic You Want to Be Quizzed On</h2>
           <p>Enter your username, then choose an operation to create a lobby.</p>
+          <label for="create-username">Username</label>
+          <input id="create-username" name="username" autocomplete="nickname" required>
           <div class="options">
             <div><button id="addition" type="button"><span aria-hidden="true">+</span>Addition</button></div>
             <div><button id="subtraction" type="button"><span aria-hidden="true">−</span>Subtraction</button></div>

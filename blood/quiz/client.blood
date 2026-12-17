@@ -7,6 +7,9 @@ fn field(value: JsonValue, name: String) -> String needs { Json } {
 }
 
 fn screen(name: String) needs { Dom, Json, State } {
+  if name == "choice" && Dom.value("create-username") == "" {
+    Dom.setValue("create-username", Dom.value("username"));
+  }
   State.set("screen", Json.fromString(name));
   Dom.setHidden("home", name != "home");
   Dom.setHidden("choice", name != "choice");
@@ -48,7 +51,9 @@ fn send(payload: JsonValue) -> Bool needs { BrowserSocket, Dom, Json } {
 
 fn enter(operation: String) needs { BrowserSocket, Dom, Json, State, Text } {
   if readString("room") != "" || readString("pending") != "" { return; }
-  let username = Text.trim(Dom.value("username"));
+  var usernameId = "create-username";
+  if operation == "" { usernameId = "username"; }
+  let username = Text.trim(Dom.value(usernameId));
   if username == "" { status("Enter a username first."); return; }
   var kind = "create_room";
   var code = "";

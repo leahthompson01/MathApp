@@ -58,6 +58,7 @@ export const effects = new Map(Object.entries({
     text: signature(['String'], 'String'),
     setText: signature(['String', 'String']),
     value: signature(['String'], 'String'),
+    setValue: signature(['String', 'String']),
     onClick: signature(['String', signature([])]),
     onSubmit: signature(['String', signature([])]),
     setHidden: signature(['String', 'Bool']),

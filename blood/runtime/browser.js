@@ -24,6 +24,9 @@ export function createBrowserRuntime({
         if (typeof value !== 'string') throw new Error(`DOM element '${id}' has no string value`);
         return value;
       },
+      setValue(id, value) {
+        element(id).value = value;
+      },
       onClick(id, listener) {
         element(id).addEventListener('click', () => listener());
       },
