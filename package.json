@@ -6,7 +6,10 @@
   "scripts": {
     "dev": "vite",
     "build": "vite build",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "test:blood": "node --test blood/test/*.test.js blood/test/*.e2e.js",
+    "test:coverage": "node --experimental-test-coverage --test blood/test/*.test.js",
+    "test:e2e": "node --test blood/test/*.e2e.js"
   },
   "dependencies": {
     "react": "^18.2.0",
@@ -14,7 +17,8 @@
     "react-router-dom": "^6.3.0",
     "react-use-websocket": "^4.2.0",
     "socket.io-client": "^4.5.2",
-    "uuidv4": "^6.2.13"
+    "uuidv4": "^6.2.13",
+    "ws": "^8.23.3"
   },
   "devDependencies": {
     "@types/react": "^18.0.15",
