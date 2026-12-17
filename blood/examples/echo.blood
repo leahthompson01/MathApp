@@ -1,0 +1,32 @@
+fn http(request: Request) -> Response needs { Http } {
+  if Http.path(request) == "/echo" {
+    return Http.response(200, "text/plain; charset=utf-8", Http.method(request) + ": " + Http.body(request));
+  }
+  return Http.response(404, "text/plain; charset=utf-8", "Not found");
+}
+
+fn connected(socket: Socket) needs { WebSocket } {
+  WebSocket.send(socket, "ready");
+}
+
+fn message(socket: Socket, text: String) needs { WebSocket } {
+  if text == "bye" {
+    WebSocket.close(socket);
+  } else {
+    WebSocket.send(socket, text);
+  }
+}
+
+fn disconnected(socket: Socket) needs { Console } {
+  Console.log("socket closed");
+}
+
+fn start(port: Int) -> Server needs { Http, WebSocket, Console } {
+  let server = Http.listen(port, http);
+  WebSocket.attach(server, "/echo", connected, message, disconnected);
+  return server;
+}
+
+fn main() needs { Http, WebSocket, Console } {
+  start(8080);
+}
